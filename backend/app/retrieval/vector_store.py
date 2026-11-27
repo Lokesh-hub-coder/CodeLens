@@ -60,9 +60,13 @@ class QdrantVectorStore(VectorStore):
         if client is not None:
             self.client = client
         elif settings.qdrant_url and settings.qdrant_api_key:
-            self.client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key)
+            self.client = QdrantClient(
+                url=settings.qdrant_url,
+                api_key=settings.qdrant_api_key,
+                timeout=120,  # generous timeout for large upsert batches over WAN
+            )
         elif settings.qdrant_url:
-            self.client = QdrantClient(url=settings.qdrant_url)
+            self.client = QdrantClient(url=settings.qdrant_url, timeout=120)
         else:
             settings.qdrant_path.mkdir(parents=True, exist_ok=True)
             self.client = QdrantClient(path=str(settings.qdrant_path))
@@ -99,11 +103,13 @@ class QdrantVectorStore(VectorStore):
                 )
             )
 
-        BATCH = 100
+        # Use small batches (32 points) to avoid write timeouts on cloud/WAN connections
+        BATCH = 32
         for i in range(0, len(points), BATCH):
             self.client.upsert(
                 collection_name=self.collection_name,
                 points=points[i : i + BATCH],
+                wait=True,
             )
 
     def search(self, query_vector: np.ndarray, top_k: int) -> list[SearchResult]:

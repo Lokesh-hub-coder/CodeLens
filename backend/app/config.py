@@ -8,7 +8,7 @@ from functools import lru_cache
 from math import isfinite
 from pathlib import Path
 from typing import Literal
-from pydantic import model_validator
+from pydantic import model_validator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Project root = 3 levels up from backend/app/config.py
@@ -50,7 +50,8 @@ class Settings(BaseSettings):
     java_bin: str = "java"
     parser_classpath: str = ""
     parser_timeout_seconds: int = 120
-    parser_max_heap_mb: int = 512
+
+    parser_max_heap_mb: int = Field(default=1024)
     parser_active_processor_count: int = 2
     exclude_test_sources: bool = True
 
@@ -84,12 +85,12 @@ class Settings(BaseSettings):
     live_sync_debounce_seconds: float = 0.4
 
     # LLM
-    llm_provider: str = "groq"         # "groq" | "openai" | "llama" | "qwen"
+    llm_provider: str = "openai"         # "groq" | "openai" | "llama" | "qwen"
     llm_model_name: str = "openai/gpt-oss-120b"
     groq_api_key: str = ""
     groq_model_name: str = "openai/gpt-oss-120b"
     openai_api_key: str = ""
-    openai_base_url: str = "https://api.openai.com/v1"
+    openai_base_url: str = "https://openrouter.ai/api/v1"
     llama_base_url: str = "http://localhost:11434/v1"
     llama_model_name: str = "llama3"
     qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"

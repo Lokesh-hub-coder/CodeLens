@@ -1,0 +1,10 @@
+condition,tasks,successful_runs,mean_estimated_input_tokens,est_token_reduction_vs_whole_file,mean_retrieval_latency_ms,mean_total_latency_ms,context_coverage,recall_at_1,recall_at_5,recall_at_10,mrr
+whole_file,5,5,4814.6,0.0,1107.6,1111.9,2/5,0.2,0.4,0.4,0.2667
+semantic_only,5,5,4259.4,11.6,84.3,87.4,1/5,0.2,0.2,0.2,0.2
+acor,5,5,4261.8,11.5,114.6,117.5,5/5,0.6,0.8,0.8,0.6538
+acor_no_semantic,5,5,4293.2,10.9,135.2,138.5,4/5,0.6,0.8,0.8,0.65
+acor_no_symbol,5,5,4298.2,10.7,134.7,137.8,5/5,0.6,0.8,0.8,0.6537
+acor_no_call_graph,5,5,4198.0,12.9,122.9,126.0,4/5,0.4,0.6,0.6,0.4538
+acor_no_dependency,5,5,4274.6,11.2,122.5,125.6,5/5,0.6,0.8,0.8,0.6537
+acor_greedy,5,5,4261.8,11.5,126.7,129.7,5/5,0.6,0.8,0.8,0.6538
+acor_exact,5,5,4173.2,13.4,210.4,213.7,3/5,0.2,0.4,0.4,0.2537

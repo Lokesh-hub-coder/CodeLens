@@ -41,7 +41,7 @@ def test_parser_bridge_passes_configured_classpath(tmp_path, monkeypatch):
 
     assert result.methods == []
     assert observed["command"][1:4] == [
-        "-Xmx512m",
+        "-Xmx1024m",
         "-XX:ActiveProcessorCount=2",
         "-XX:+UseSerialGC",
     ]

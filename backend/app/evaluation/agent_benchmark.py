@@ -26,6 +26,7 @@ from app.evaluation.benchmark import (
     BenchmarkCondition,
     BenchmarkTask,
     _condition_context,
+    load_experiment,
 )
 from app.retrieval.embeddings import get_embedding_model
 from app.retrieval.tokenizer import count_tokens
@@ -525,12 +526,29 @@ def run_one(
     output_dir.mkdir(parents=True, exist_ok=True)
     run_started = time.perf_counter()
     started_at = datetime.now(timezone.utc).isoformat()
-    run_tag = f"{task.task_id}-r{repetition}-{condition}"
+    # Base tag for this run
+    task_id = task.task_id if isinstance(task, BugFixTask) else task["task_id"]
+    task_commit = task.repository_commit if isinstance(task, BugFixTask) else task["repository_commit"]
+    task_desc = task.description if isinstance(task, BugFixTask) else task.get("description", "")
+    task_regr = list(task.regression_test_command if isinstance(task, BugFixTask) else task.get("regression_test_command", []))
+    task_full = list(task.full_test_command if isinstance(task, BugFixTask) else task.get("full_test_command", []))
+    repo_path = task.repository_path if isinstance(task, BugFixTask) else Path(task["repository_path"])
+
+    run_tag = f"{task_id}-r{repetition}-{condition}"
     worktree_root = output_dir / "worktrees"
     worktree_root.mkdir(parents=True, exist_ok=True)
     worktree = worktree_root / run_tag
+    # If a worktree with the same tag already exists, generate a unique suffix
     if worktree.exists():
-        raise FileExistsError(f"Benchmark worktree already exists: {worktree}")
+        import uuid
+        # Append a short UUID so the new run lands in its own directory
+        run_tag = f"{run_tag}-{uuid.uuid4().hex[:6]}"
+        worktree = worktree_root / run_tag
+        logger.info("Existing worktree detected – using new tag %s", run_tag)
+    # Create the worktree directory now (git worktree add later will populate it)
+    worktree.mkdir(parents=True, exist_ok=True)
+
+    # Paths for artifacts – all derived from the final run_tag
     event_path = output_dir / "events" / f"{run_tag}.jsonl"
     event_path.parent.mkdir(parents=True, exist_ok=True)
     task_file = output_dir / "tasks" / f"{run_tag}.json"
@@ -541,16 +559,18 @@ def run_one(
     context_file.parent.mkdir(parents=True, exist_ok=True)
     patch_path = output_dir / "patches" / f"{run_tag}.patch"
     patch_path.parent.mkdir(parents=True, exist_ok=True)
+    # Guard against accidental overwrites of existing artifact files
     if event_path.exists() or task_file.exists() or prompt_file.exists() or patch_path.exists():
         raise FileExistsError(f"Benchmark run artifacts already exist for {run_tag}")
+
     task_doc = {
-        "task_id": task.task_id,
-        "description": task.description,
-        "repository_commit": task.repository_commit,
+        "task_id": task_id,
+        "description": task_desc,
+        "repository_commit": task_commit,
         "prompt_version": experiment["prompt_version"],
         "test_commands": {
-            "regression": list(task.regression_test_command),
-            "full": list(task.full_test_command),
+            "regression": task_regr,
+            "full": task_full,
         },
     }
     task_file.write_text(json.dumps(task_doc, indent=2), encoding="utf-8")
@@ -566,10 +586,10 @@ def run_one(
     full_suite: dict[str, Any] | None = None
     worktree_added = False
     try:
-        _git(task.repository_path, "worktree", "add", "--detach", str(worktree), task.repository_commit)
+        _git(repo_path, "worktree", "add", "--detach", str(worktree), task_commit)
         worktree_added = True
         actual_commit = _git(worktree, "rev-parse", "HEAD")
-        if actual_commit != task.repository_commit:
+        if actual_commit != task_commit:
             raise RuntimeError("Created worktree does not match the pinned task commit")
         naive_tokens = _tracked_repository_tokens(worktree)
         context = None
@@ -1018,3 +1038,66 @@ def load_pricing(path: Path | None, provider: str, model: str) -> dict[str, Any]
     for key in ("source", "as_of", "currency"):
         _require_string(pricing.get(key), f"pricing.{key}")
     return pricing
+
+# ----------------------------------------------------------------------
+#   Command‑line entry point
+# ----------------------------------------------------------------------
+if __name__ == "__main__":
+    import argparse
+    from app.config import get_settings
+    # load_experiment is defined in this file; no import needed
+
+    parser = argparse.ArgumentParser(
+        description="Run the CodeLens baseline‑vs‑ACOR bug‑fix benchmark."
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "benchmarks" / "bugfix-experiment.json",
+        help="Path to the experiment JSON manifest.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path.cwd() / "benchmarks",
+        help="Directory where results.json and results.csv will be written.",
+    )
+    parser.add_argument(
+        "--pricing",
+        type=Path,
+        default=None,
+        help="Optional pricing JSON file (required for cost calculation).",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for shuffling order of conditions.",
+    )
+    args = parser.parse_args()
+
+    # Load experiment definition & optional pricing
+    experiment = load_experiment(args.manifest)
+    pricing = load_pricing(args.pricing, experiment["provider"], experiment["model"])
+
+    # Run the benchmark
+    rows = run_experiment(
+        experiment,
+        output_dir=args.output_dir,
+        index_storage_dir=Path(experiment.get("index_storage_dir", "data/index")),
+        settings=get_settings(),
+        pricing=pricing,
+        seed=args.seed,
+    )
+
+    # Persist results
+    json_path, csv_path = write_results(
+        output_dir=args.output_dir,
+        experiment=experiment,
+        rows=rows,
+        pricing=pricing,
+        seed=args.seed,
+    )
+    print(f"\nBenchmark completed:")
+    print(f"  • JSON report → {json_path}")
+    print(f"  • CSV report  → {csv_path}")
