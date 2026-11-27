@@ -31,7 +31,23 @@ credentials/
 # --- Node / frontend ---
 node_modules/
 frontend/dist/
-frontend/.vite/
+frontend/.vite/# Local Maven download
+/apache-maven-3.9.6/
+/apache-maven-3.9.6-bin.zip
+
+# Separate local clone, not this project’s source
+/commons-lang/
+
+# Generated Maven Shade plugin output
+/parser-service/dependency-reduced-pom.xml
+
+# Disposable benchmark outputs (keep these out only if they aren't deliverables)
+/backend/benchmarks/worktrees/
+/backend/benchmarks/results/
+/backend/benchmarks/results.csv
+/backend/benchmarks/results.json
+/backend/benchmarks/bugfix-experiment.json
+/tools/
 
 # --- Java / parser-service ---
 parser-service/target/

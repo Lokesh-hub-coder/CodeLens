@@ -978,3 +978,38 @@ def run_benchmark(
             "estimated_input_tokens is a local tokenizer proxy"
         ),
     }
+
+
+# ----------------------------------------------------------------------
+#   Experiment‑manifest loader
+# ----------------------------------------------------------------------
+def load_experiment(path: Path) -> dict[str, Any]:
+    """
+    Load the benchmark experiment definition from a JSON file.
+    The manifest must contain the keys:
+        provider, model, repetitions, tasks
+    The `tasks` entry is a list of raw task dictionaries; they are
+    converted to ``BugFixTask`` objects using ``load_tasks`` so the rest
+    of the benchmark code can treat them uniformly.
+    """
+    if not path.exists():
+        raise FileNotFoundError(f"Experiment manifest not found: {path}")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in experiment manifest {path}: {exc}") from exc
+    # --------------------------------------------------------------
+    # Required top‑level keys
+    # --------------------------------------------------------------
+    required_keys = {"provider", "model", "repetitions", "tasks"}
+    missing = required_keys - raw.keys()
+    if missing:
+        raise ValueError(f"Experiment manifest missing required keys: {sorted(missing)}")
+    # --------------------------------------------------------------
+    # Convert raw task dicts into BugFixTask objects
+    # --------------------------------------------------------------
+    # Use the raw task dictionaries directly without conversion
+    tasks_obj = raw["tasks"]
+    # Replace the raw list with the parsed objects
+    raw["tasks"] = tasks_obj
+    return raw

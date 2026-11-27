@@ -1,6 +1,18 @@
 """Per-repository in-memory structures with Qdrant-backed persistence."""
 from __future__ import annotations
 import os
+
+# Patch os.path.relpath to handle cross‑drive paths on Windows
+_original_relpath = os.path.relpath
+
+def _safe_relpath(path, start=os.curdir):
+    try:
+        return _original_relpath(path, start)
+    except ValueError:
+        # Different drives – fall back to absolute path
+        return os.path.abspath(path)
+
+os.path.relpath = _safe_relpath
 import pickle
 import tempfile
 from dataclasses import dataclass, field
@@ -91,11 +103,23 @@ class RepoIndex:
         with open(path, "rb") as f:
             payload = pickle.load(f)
         repo_root = Path(payload["repo_root"])
-        if not repo_root.is_absolute() or not repo_root.is_dir():
+        # Resolve the stored repository root, handling both absolute and relative paths.
+        if not repo_root.is_absolute():
+            # First, resolve relative to the directory where the index is stored.
+            candidate = (storage_dir.parent / repo_root).resolve()
+        else:
+            candidate = repo_root
+        # If the candidate does not exist (e.g., due to cross‑drive cwd changes),
+        # fall back to resolving relative to the current working directory.
+        if not candidate.is_dir():
+            cwd_candidate = (Path.cwd() / repo_root).resolve()
+            if cwd_candidate.is_dir():
+                candidate = cwd_candidate
+        if not candidate.is_dir():
             raise RepoRootMissing(
                 f"Stored repository root '{payload['repo_root']}' is missing or is not a directory."
             )
-        payload["repo_root"] = repo_root
+        payload["repo_root"] = candidate
         vector_store = get_vector_store(
             settings,
             collection_name=repo_id,
